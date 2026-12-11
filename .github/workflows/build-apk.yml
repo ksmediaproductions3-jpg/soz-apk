@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,17 +17,43 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - id: v
+        run: echo "ver=$(tr -d '[:space:]' < version.txt)" >> $GITHUB_OUTPUT
+      - name: Fixed signing key
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storetype PKCS12 -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            git config user.name "github-actions"
+            git config user.email "actions@github.com"
+            git add debug.keystore
+            git commit -m "Add signing key"
+            git push
+          fi
+          mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
       - run: npm install
       - name: Arrange files
         run: |
           mkdir -p www assets
           cp index.html www/index.html
           cp icon-only.png icon-foreground.png icon-background.png splash.png splash-dark.png assets/
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.android=c.android||{};c.android.appendUserAgent='SoundsOfZionApp/${{ steps.v.outputs.ver }}';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))"
       - run: npx cap add android
       - run: npx capacitor-assets generate --android
+      - name: Set app version
+        run: |
+          VER="${{ steps.v.outputs.ver }}"
+          CODE=$(( ${VER%%.*} * 100 + ${VER#*.} ))
+          sed -i "s/versionCode 1/versionCode $CODE/; s/versionName \"1.0\"/versionName \"$VER\"/" android/app/build.gradle
       - run: npx cap sync android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk SoundsOfZion.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SoundsOfZion-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: SoundsOfZion.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.ver }}
+          name: Sounds of Zion ${{ steps.v.outputs.ver }}
+          files: SoundsOfZion.apk
+          make_latest: true
