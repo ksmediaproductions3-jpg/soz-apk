@@ -1,0 +1,12 @@
+{
+  "appId": "org.soundsofzion.app",
+  "appName": "Sounds of Zion",
+  "webDir": "www",
+  "server": {
+    "url": "https://ksmediaproductions3-jpg.github.io/soz-lessons/",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
